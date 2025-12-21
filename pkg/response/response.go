@@ -1,6 +1,6 @@
 package response
 
-import "github.com/gofiber/fiber/v3"
+import "github.com/gofiber/fiber/v2"
 
 type Response struct {
 	Message string `json:"message"`
@@ -11,10 +11,10 @@ const (
 	SuccessMessage = "success"
 )
 
-func SendSuccessResponse(ctx fiber.Ctx, data any) error {
+func SendSuccessResponse(ctx *fiber.Ctx, data any) error {
 	return ctx.JSON(Response{Message: SuccessMessage, Data: data})
 }
 
-func SendFailureResponse(ctx fiber.Ctx, httpCode int, message string, data any) error {
+func SendFailureResponse(ctx *fiber.Ctx, httpCode int, message string, data any) error {
 	return ctx.Status(httpCode).JSON(Response{Message: message, Data: data})
 }

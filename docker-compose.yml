@@ -1,4 +1,3 @@
-version: '3'
 services:
   db:
     image: mysql:latest
@@ -10,3 +9,121 @@ services:
       - MYSQL_DATABASE=messaging-app
     volumes:
       - /home/dodoko/Work/Dodo/Go/Go Project/Project/DB/messaging-app:/var/lib/mysql
+    networks:
+      - elk
+  mongo:
+    image: mongo
+    restart: always
+    ports:
+    - 27017:27017
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password
+    networks:
+      - elk
+  mongo-express:
+    image: mongo-express
+    restart: always
+    ports:
+      - 8081:8081
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://root:password@mongo:27017/
+      ME_CONFIG_BASICAUTH_ENABLED: true
+      ME_CONFIG_BASICAUTH_USERNAME: root
+      ME_CONFIG_BASICAUTH_PASSWORD: password
+    networks:
+      - elk
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    environment:
+      - node.name=elasticsearch
+      - discovery.type=single-node
+      - cluster.name=docker-cluster
+      - bootstrap.memory_lock=true
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - xpack.security.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - /home/dodoko/Work/Dodo/Go/Go Project/Project/ELK/messaging-app:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    networks:
+      - elk
+  logstash:
+    image: docker.elastic.co/logstash/logstash:7.17.0
+    volumes:
+      - ./elk-config/logstash.conf:/usr/share/logstash/pipeline/logstash.conf
+      - ./logs:/usr/share/logstash/logs  # Mount Windows log directory
+    environment:
+      - LS_JAVA_OPTS=-Xms256m -Xmx256m
+    ports:
+      - "5044:5044"
+    networks:
+      - elk
+    depends_on:
+      - elasticsearch
+  kibana:
+    image: docker.elastic.co/kibana/kibana:7.17.0
+    ports:
+      - "5601:5601"
+    networks:
+      - elk
+    depends_on:
+      - elasticsearch
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:7.17.0
+    user: root
+    volumes:
+      - ./logs:/usr/share/filebeat/logs  # Mount Windows log directory
+      - ./elk-config/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+    depends_on:
+      - elasticsearch
+      - logstash
+    networks:
+      - elk
+  apm-server:
+    image: docker.elastic.co/apm/apm-server:7.17.0
+    environment:
+      - output.elasticsearch.hosts=["http://elasticsearch:9200"]
+    ports:
+      - "8200:8200"
+    networks:
+      - elk
+  messaging-app:
+    build: .
+    container_name: messaging-app
+    ports:
+      - "4000:4000"
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - db
+      - mongo
+      - elasticsearch
+      - apm-server
+    networks:
+      - elk
+    environment:
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_NAME=messaging-app
+      - DB_USER=root
+      - DB_PASSWORD=password
+      - APP_HOST=0.0.0.0
+      - APP_PORT=4000
+      - APP_PORT_SOCKET=8080
+      - APP_SECRET=secretkey
+      - APP_NAME="Messaging App"
+      - MONGODB_URI=mongodb://root:password@mongo:27017/
+      - ELASTIC_APM_SERVER_URL=http://apm-server:8200
+    restart: unless-stopped
+volumes:
+  esdata:
+    driver: local
+networks:
+  elk:
+    driver: bridge

@@ -1,11 +1,18 @@
 package env
 
-import "github.com/joho/godotenv"
+import (
+	"os"
+
+	"github.com/joho/godotenv"
+)
 
 var Env map[string]string
 
 func GetEnv(key, def string) string {
-	if val, ok := Env[key]; ok {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	if val, ok := Env[key]; ok && val != "" {
 		return val
 	}
 	return def

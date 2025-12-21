@@ -1,37 +1,40 @@
 package router
 
 import (
-	"fmt"
+	"log"
 	"time"
 
 	"github.com/VH288/messaging-app/app/repository"
 	"github.com/VH288/messaging-app/pkg/jwttoken"
 	"github.com/VH288/messaging-app/pkg/response"
-	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v2"
+	"go.elastic.co/apm"
 )
 
-func MiddlewareValidateAuth(ctx fiber.Ctx) error {
+func MiddlewareValidateAuth(ctx *fiber.Ctx) error {
+	span, spanCtx := apm.StartSpan(ctx.Context(), "MiddlewareValidateAuth", "middleware")
+	defer span.End()
 	auth := ctx.Get("Authorization")
 
 	if auth == "" {
-		fmt.Println("authorization empty")
+		log.Println("authorization empty")
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
-	_, err := repository.GetUserSessionByToken(ctx.Context(), auth)
+	_, err := repository.GetUserSessionByToken(spanCtx, auth)
 	if err != nil {
-		fmt.Println("failed to get user session on db: ", err)
+		log.Println("failed to get user session on db: ", err)
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
-	claim, err := jwttoken.ValidateToken(ctx.Context(), auth)
+	claim, err := jwttoken.ValidateToken(spanCtx, auth)
 	if err != nil {
-		fmt.Println(err)
+		log.Println(err)
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
 	if time.Now().Unix() > claim.ExpiresAt.Unix() {
-		fmt.Println("jwt token is expired: ", claim.ExpiresAt)
+		log.Println("jwt token is expired: ", claim.ExpiresAt)
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
@@ -41,22 +44,24 @@ func MiddlewareValidateAuth(ctx fiber.Ctx) error {
 	return ctx.Next()
 }
 
-func MiddlewareRefreshToken(ctx fiber.Ctx) error {
+func MiddlewareRefreshToken(ctx *fiber.Ctx) error {
+	span, spanCtx := apm.StartSpan(ctx.Context(), "MiddlewareRefreshToken", "middleware")
+	defer span.End()
 	auth := ctx.Get("Authorization")
 
 	if auth == "" {
-		fmt.Println("authorization empty")
+		log.Println("authorization empty")
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
-	claim, err := jwttoken.ValidateToken(ctx.Context(), auth)
+	claim, err := jwttoken.ValidateToken(spanCtx, auth)
 	if err != nil {
-		fmt.Println(err)
+		log.Println(err)
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
 	if time.Now().Unix() > claim.ExpiresAt.Unix() {
-		fmt.Println("jwt token is expired: ", claim.ExpiresAt)
+		log.Println("jwt token is expired: ", claim.ExpiresAt)
 		return response.SendFailureResponse(ctx, fiber.StatusUnauthorized, "unauthorized", nil)
 	}
 
